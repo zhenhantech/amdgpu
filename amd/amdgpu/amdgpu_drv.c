@@ -863,6 +863,29 @@ MODULE_PARM_DESC(mtype_local, "MTYPE for local memory (default: ASIC dependent, 
 module_param_named_unsafe(mtype_local, amdgpu_mtype_local, int, 0444);
 
 /**
+ * DOC: poc_fine_mtype (int)
+ * Debug override of the MTYPE used for fine-grained (AMDGPU_GEM_CREATE_COHERENT)
+ * VRAM BOs of the same device on GC 9.4.3/9.4.4/9.5.0. Applied when a mapping
+ * is created, so changing it at runtime only affects new mappings.
+ * -1 = no override (default), 0 = MTYPE_RW, 1 = MTYPE_NC, 2 = MTYPE_CC,
+ * 3 = MTYPE_UC.
+ */
+int amdgpu_poc_fine_mtype = -1;
+MODULE_PARM_DESC(poc_fine_mtype, "MTYPE for fine-grained local VRAM BOs (-1 = no override (default), 0 = MTYPE_RW, 1 = MTYPE_NC, 2 = MTYPE_CC, 3 = MTYPE_UC)");
+module_param_named_unsafe(poc_fine_mtype, amdgpu_poc_fine_mtype, int, 0644);
+
+/**
+ * DOC: poc_domain_mtype (int)
+ * Debug override of the MTYPE used for VRAM BOs allocated in an explicit memory
+ * partition (KFD mem_id allocation, e.g. HIP locality pools) on GC 9.4.3/9.4.4/
+ * 9.5.0. Same values and runtime behaviour as poc_fine_mtype, which takes
+ * precedence for fine-grained BOs.
+ */
+int amdgpu_poc_domain_mtype = -1;
+MODULE_PARM_DESC(poc_domain_mtype, "MTYPE for explicit-partition VRAM BOs (-1 = no override (default), 0 = MTYPE_RW, 1 = MTYPE_NC, 2 = MTYPE_CC, 3 = MTYPE_UC)");
+module_param_named_unsafe(poc_domain_mtype, amdgpu_poc_domain_mtype, int, 0644);
+
+/**
  * DOC: pcie_p2p (bool)
  * Enable PCIe P2P (requires large-BAR). Default value: true (on)
  */

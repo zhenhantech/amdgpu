@@ -1042,6 +1042,9 @@ static void gmc_v9_0_get_vm_pde(struct amdgpu_device *adev, int level,
 	}
 }
 
+extern int amdgpu_poc_fine_mtype;
+extern int amdgpu_poc_domain_mtype;
+
 static void gmc_v9_0_get_coherence_flags(struct amdgpu_device *adev,
 					 struct amdgpu_vm *vm,
 					 struct amdgpu_bo *bo,
@@ -1145,6 +1148,28 @@ static void gmc_v9_0_get_coherence_flags(struct amdgpu_device *adev,
 				mtype = MTYPE_UC;
 			else
 				mtype = MTYPE_NC;
+		}
+
+		if (is_vram && adev == bo_adev && !uncached && !ext_coherent) {
+			static const unsigned int poc_mtypes[] = {
+				MTYPE_RW, MTYPE_NC, MTYPE_CC, MTYPE_UC
+			};
+			int fine = READ_ONCE(amdgpu_poc_fine_mtype);
+			int dom = READ_ONCE(amdgpu_poc_domain_mtype);
+
+			if ((bo->flags & AMDGPU_GEM_CREATE_COHERENT) &&
+			    fine >= 0 && fine < ARRAY_SIZE(poc_mtypes)) {
+				drm_info_once(adev_to_drm(adev),
+					      "poc_fine_mtype=%d overrides MTYPE of fine-grained VRAM\n",
+					      fine);
+				mtype = poc_mtypes[fine];
+			} else if (bo->mem_id >= 0 &&
+				   dom >= 0 && dom < ARRAY_SIZE(poc_mtypes)) {
+				drm_info_once(adev_to_drm(adev),
+					      "poc_domain_mtype=%d overrides MTYPE of domain VRAM\n",
+					      dom);
+				mtype = poc_mtypes[dom];
+			}
 		}
 
 		break;
