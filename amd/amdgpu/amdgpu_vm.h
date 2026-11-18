@@ -140,6 +140,11 @@ struct amdgpu_bo_vm;
 #define AMDGPU_PDE_PTE_FLAG(adev)	\
 	((amdgpu_ip_version((adev), GC_HWIP, 0) >= IP_VERSION(12, 0, 0)) ? AMDGPU_PDE_PTE_GFX12 : AMDGPU_PDE_PTE)
 
+/* Kernel-internal mapping flag (not uapi): the AMDGPU_VM_MTYPE_* bits of the
+ * mapping take precedence over the BO-level MTYPE (poc_import_mtype).
+ */
+#define AMDGPU_VM_POC_MTYPE_FORCE	(1u << 30)
+
 /* How to program VM fault handling */
 #define AMDGPU_VM_FAULT_STOP_NEVER	0
 #define AMDGPU_VM_FAULT_STOP_FIRST	1

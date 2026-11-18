@@ -96,6 +96,8 @@ struct kgd_mem {
 	uint32_t gem_handle;
 	bool aql_queue;
 	bool is_imported;
+	/* AMDGPU_VM_MTYPE_* forced on this import's mappings, 0 = none */
+	uint32_t poc_vm_mtype;
 };
 
 /* KFD Memory Eviction */

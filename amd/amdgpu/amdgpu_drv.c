@@ -886,6 +886,20 @@ MODULE_PARM_DESC(poc_domain_mtype, "MTYPE for explicit-partition VRAM BOs (-1 = 
 module_param_named_unsafe(poc_domain_mtype, amdgpu_poc_domain_mtype, int, 0644);
 
 /**
+ * DOC: poc_import_mtype (int)
+ * Debug MTYPE for KFD dma-buf / IPC imports of VRAM BOs of the same device on
+ * GC 9.4.3/9.4.4/9.5.0. The value is latched into the imported mapping when
+ * the import is created and takes precedence over the BO-level MTYPE, so one
+ * BO can be mapped at two VAs with different MTYPEs (e.g. CC for XCCs on the
+ * home IOD, NC for the other IOD). Same values as poc_fine_mtype.
+ * Any value >= 0 also lets an explicit AMDGPU_VM_MTYPE_* of a GEM_VA map
+ * request override the BO-level MTYPE; values > 3 enable only that.
+ */
+int amdgpu_poc_import_mtype = -1;
+MODULE_PARM_DESC(poc_import_mtype, "MTYPE for same-device KFD imports of VRAM BOs (-1 = no override (default), 0 = MTYPE_RW, 1 = MTYPE_NC, 2 = MTYPE_CC, 3 = MTYPE_UC)");
+module_param_named_unsafe(poc_import_mtype, amdgpu_poc_import_mtype, int, 0644);
+
+/**
  * DOC: pcie_p2p (bool)
  * Enable PCIe P2P (requires large-BAR). Default value: true (on)
  */

@@ -1172,6 +1172,23 @@ static void gmc_v9_0_get_coherence_flags(struct amdgpu_device *adev,
 			}
 		}
 
+		if (vm_flags & AMDGPU_VM_POC_MTYPE_FORCE) {
+			switch (vm_flags & AMDGPU_VM_MTYPE_MASK) {
+			case AMDGPU_VM_MTYPE_RW:
+				mtype = MTYPE_RW;
+				break;
+			case AMDGPU_VM_MTYPE_CC:
+				mtype = MTYPE_CC;
+				break;
+			case AMDGPU_VM_MTYPE_UC:
+				mtype = MTYPE_UC;
+				break;
+			default:
+				mtype = MTYPE_NC;
+				break;
+			}
+		}
+
 		break;
 	default:
 		if (uncached || coherent)

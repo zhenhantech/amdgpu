@@ -42,6 +42,8 @@
 #include "kfd_priv.h"
 #include "kfd_smi_events.h"
 
+extern int amdgpu_poc_import_mtype;
+
 /* Userptr restore delay, just long enough to allow consecutive VM
  * changes to accumulate
  */
@@ -522,6 +524,9 @@ static uint64_t get_pte_flags(struct amdgpu_device *adev, struct amdgpu_vm *vm,
 		mapping_flags |= AMDGPU_VM_PAGE_WRITEABLE;
 	if (mem->alloc_flags & KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE)
 		mapping_flags |= AMDGPU_VM_PAGE_EXECUTABLE;
+	if (mem->poc_vm_mtype)
+		mapping_flags = (mapping_flags & ~AMDGPU_VM_MTYPE_MASK) |
+				mem->poc_vm_mtype | AMDGPU_VM_POC_MTYPE_FORCE;
 
 	return mapping_flags;
 }
@@ -2731,6 +2736,21 @@ static int import_obj_create(struct amdgpu_device *adev,
 	add_kgd_mem_to_kfd_bo_list(*mem, avm->process_info, false);
 	amdgpu_sync_create(&(*mem)->sync);
 	(*mem)->is_imported = true;
+
+	if (amdgpu_ttm_adev(bo->tbo.bdev) == adev &&
+	    (*mem)->domain == AMDGPU_GEM_DOMAIN_VRAM) {
+		static const uint32_t poc_vm_mtypes[] = {
+			AMDGPU_VM_MTYPE_RW, AMDGPU_VM_MTYPE_NC,
+			AMDGPU_VM_MTYPE_CC, AMDGPU_VM_MTYPE_UC
+		};
+		int imp = READ_ONCE(amdgpu_poc_import_mtype);
+
+		if (imp >= 0 && imp < ARRAY_SIZE(poc_vm_mtypes)) {
+			(*mem)->poc_vm_mtype = poc_vm_mtypes[imp];
+			pr_info("poc_import_mtype=%d: import of BO %p size %llu\n",
+				imp, bo, amdgpu_bo_size(bo));
+		}
+	}
 
 	mutex_lock(&avm->process_info->lock);
 	if (avm->process_info->eviction_fence &&

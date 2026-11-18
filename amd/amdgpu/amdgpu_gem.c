@@ -48,6 +48,8 @@
 #include "amdgpu_xgmi.h"
 #include "amdgpu_vm.h"
 
+extern int amdgpu_poc_import_mtype;
+
 static int
 amdgpu_gem_add_input_fence(struct drm_file *filp,
 			   uint64_t syncobj_handles_array,
@@ -924,6 +926,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
 	struct dma_fence_chain *timeline_chain = NULL;
 	struct drm_exec exec;
 	uint64_t vm_size, tmp;
+	uint32_t va_flags;
 	int r = 0;
 
 	/* Validate virtual address range against reserved regions. */
@@ -1037,11 +1040,19 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
 	if (r)
 		goto error;
 
+	/*
+	 * POC (poc_import_mtype >= 0): an explicit MTYPE in the map request wins over the
+	 * BO-level choice (poc_domain_mtype), so one BO can be mapped with different MTYPEs.
+	 */
+	va_flags = args->flags;
+	if ((va_flags & AMDGPU_VM_MTYPE_MASK) && READ_ONCE(amdgpu_poc_import_mtype) >= 0)
+		va_flags |= AMDGPU_VM_POC_MTYPE_FORCE;
+
 	switch (args->operation) {
 	case AMDGPU_VA_OP_MAP:
 		r = amdgpu_vm_bo_map(adev, bo_va, args->va_address,
 				     args->offset_in_bo, args->map_size,
-				     args->flags);
+				     va_flags);
 		break;
 	case AMDGPU_VA_OP_UNMAP:
 		r = amdgpu_vm_bo_unmap(adev, bo_va, args->va_address);
@@ -1055,7 +1066,7 @@ int amdgpu_gem_va_ioctl(struct drm_device *dev, void *data,
 	case AMDGPU_VA_OP_REPLACE:
 		r = amdgpu_vm_bo_replace_map(adev, bo_va, args->va_address,
 					     args->offset_in_bo, args->map_size,
-					     args->flags);
+					     va_flags);
 		break;
 	default:
 		break;
