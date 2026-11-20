@@ -434,6 +434,69 @@ out:
 	return ret;
 }
 
+extern int amdgpu_poc_interleave_2m;
+
+static bool amdgpu_vram_mgr_poc_interleave(struct amdgpu_device *adev,
+					   struct ttm_resource_manager *man,
+					   struct amdgpu_bo *bo,
+					   const struct ttm_place *place,
+					   u64 fpfn, u64 lpfn, u64 size)
+{
+	if (READ_ONCE(amdgpu_poc_interleave_2m) <= 0)
+		return false;
+	if (!adev->xcp_mgr ||
+	    adev->xcp_mgr->mode != AMDGPU_SPX_PARTITION_MODE ||
+	    adev->gmc.num_mem_partitions != 2 || !adev->gmc.mem_partitions)
+		return false;
+	if (fpfn || lpfn != man->size)
+		return false;
+	if ((bo->flags & AMDGPU_GEM_CREATE_VRAM_CONTIGUOUS) ||
+	    (place->flags & TTM_PL_FLAG_CONTIGUOUS))
+		return false;
+	if (((u64)bo->tbo.page_alignment << PAGE_SHIFT) > SZ_2M)
+		return false;
+	return size >= 2 * SZ_2M;
+}
+
+/* Caller holds mgr->lock. Blocks are appended in allocation order, which is
+ * also the order in which they are mapped, so the BO's VA alternates between
+ * the partitions every 2 MiB.
+ */
+static int amdgpu_vram_mgr_poc_alloc_interleaved(struct amdgpu_device *adev,
+						 struct drm_buddy *mm,
+						 struct amdgpu_vram_mgr_resource *vres,
+						 u64 size, u64 tail_min)
+{
+	static atomic_t next_part = ATOMIC_INIT(0);
+	unsigned long flags = vres->flags | DRM_BUDDY_RANGE_ALLOCATION;
+	unsigned int part = atomic_inc_return(&next_part) & 1;
+	u64 done = 0;
+	int r, i;
+
+	while (done < size) {
+		u64 chunk = min_t(u64, size - done, SZ_2M);
+		u64 min_block = chunk == SZ_2M ? SZ_2M : tail_min;
+
+		for (i = 0; i < 2; i++, part ^= 1) {
+			struct amdgpu_mem_partition_info *p =
+				&adev->gmc.mem_partitions[part];
+			u64 start = (u64)p->range.fpfn << PAGE_SHIFT;
+			u64 end = ((u64)p->range.lpfn + 1) << PAGE_SHIFT;
+
+			r = drm_buddy_alloc_blocks(mm, start, end, chunk,
+						   min_block, &vres->blocks,
+						   flags);
+			if (r != -ENOSPC)
+				break;
+		}
+		if (r)
+			return r;
+		done += chunk;
+		part ^= 1;
+	}
+	return 0;
+}
+
 /**
  * amdgpu_vram_mgr_new - allocate new ranges
  *
@@ -526,6 +589,17 @@ static int amdgpu_vram_mgr_new(struct ttm_resource_manager *man,
 	}
 
 	mutex_lock(&mgr->lock);
+	if (amdgpu_vram_mgr_poc_interleave(adev, man, bo, place, fpfn, lpfn,
+					   remaining_size)) {
+		r = amdgpu_vram_mgr_poc_alloc_interleaved(adev, mm, vres,
+				remaining_size,
+				tbo->page_alignment ?
+				(u64)tbo->page_alignment << PAGE_SHIFT :
+				mgr->default_page_size);
+		if (unlikely(r))
+			goto error_free_blocks;
+		remaining_size = 0;
+	}
 	while (remaining_size) {
 		if (tbo->page_alignment)
 			min_block_size = (u64)tbo->page_alignment << PAGE_SHIFT;

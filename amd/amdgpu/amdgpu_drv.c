@@ -900,6 +900,18 @@ MODULE_PARM_DESC(poc_import_mtype, "MTYPE for same-device KFD imports of VRAM BO
 module_param_named_unsafe(poc_import_mtype, amdgpu_poc_import_mtype, int, 0644);
 
 /**
+ * DOC: poc_interleave_2m (int)
+ * Debug placement for SPX with two memory partitions (NPS2): a VRAM BO that
+ * may be placed anywhere (no partition requested, not contiguous, at least
+ * 4 MiB) is built from 2 MiB blocks taken alternately from the two partitions,
+ * so its traffic is spread over both IODs. Applies to allocations made while
+ * the value is 1; 0 (default) keeps the stock placement.
+ */
+int amdgpu_poc_interleave_2m;
+MODULE_PARM_DESC(poc_interleave_2m, "SPX+NPS2: interleave unplaced VRAM BOs over both partitions in 2 MiB blocks (0 = off (default), 1 = on)");
+module_param_named_unsafe(poc_interleave_2m, amdgpu_poc_interleave_2m, int, 0644);
+
+/**
  * DOC: pcie_p2p (bool)
  * Enable PCIe P2P (requires large-BAR). Default value: true (on)
  */
