@@ -872,7 +872,7 @@
 /* #undef HAVE_KFIFO_OUT_LINEAR */
 
 /* kmalloc_size_roundup is available */
-/* #undef HAVE_KMALLOC_SIZE_ROUNDUP */
+#define HAVE_KMALLOC_SIZE_ROUNDUP 1
 
 /* kmap_local_* is available */
 #define HAVE_KMAP_LOCAL 1
@@ -923,7 +923,7 @@
 /* #undef HAVE_LINUX_ARGS_H */
 
 /* Define to 1 if you have the <linux/array_size.h> header file. */
-/* #undef HAVE_LINUX_ARRAY_SIZE_H */
+#define HAVE_LINUX_ARRAY_SIZE_H 1
 
 /* atomic_long_try_cmpxchg() is available */
 #define HAVE_LINUX_ATOMIC_LONG_TRY_CMPXCHG 1
@@ -1299,7 +1299,7 @@
 #define HAVE_VGA_REMOVE_VGACON 1
 
 /* vma_is_initial_{heap, stack} is available */
-/* #undef HAVE_VMA_IS_INITIAL_HEAP */
+#define HAVE_VMA_IS_INITIAL_HEAP 1
 
 /* vma_lookup() is available */
 #define HAVE_VMA_LOOKUP 1

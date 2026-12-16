@@ -2,6 +2,12 @@
 -include $(src)/../dkms/cmd_mod_fix.mk
 -include $(src)/../dkms/cmd_mod_fix.mk
 -include $(src)/../dkms/cmd_mod_fix.mk
+-include $(src)/../dkms/cmd_mod_fix.mk
+-include $(src)/../dkms/cmd_mod_fix.mk
+-include $(src)/../dkms/cmd_mod_fix.mk
+-include $(src)/../dkms/cmd_mod_fix.mk
+-include $(src)/../dkms/cmd_mod_fix.mk
+-include $(src)/../dkms/cmd_mod_fix.mk
 #
 # Copyright 2017-2024 Advanced Micro Devices, Inc. All rights reserved.
 #

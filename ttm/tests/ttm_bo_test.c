@@ -167,7 +167,7 @@ static void ttm_bo_reserve_deadlock(struct kunit *test)
 	ww_acquire_fini(&ctx1);
 }
 
-#if IS_BUILTIN(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL)
+#if IS_BUILTIN(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL)
 struct signal_timer {
 	struct timer_list timer;
 	struct ww_acquire_ctx *ctx;
@@ -232,7 +232,7 @@ static void ttm_bo_reserve_interrupted(struct kunit *test)
 
 	KUNIT_ASSERT_EQ(test, err, -ERESTARTSYS);
 }
-#endif /* IS_BUILTIN(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL) */
+#endif /* IS_BUILTIN(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL) */
 
 static void ttm_bo_unreserve_basic(struct kunit *test)
 {
@@ -609,7 +609,7 @@ static struct kunit_case ttm_bo_test_cases[] = {
 	KUNIT_CASE(ttm_bo_reserve_locked_no_sleep),
 	KUNIT_CASE(ttm_bo_reserve_no_wait_ticket),
 	KUNIT_CASE(ttm_bo_reserve_double_resv),
-#if IS_BUILTIN(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL)
+#if IS_BUILTIN(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL)
 	KUNIT_CASE(ttm_bo_reserve_interrupted),
 #endif
 	KUNIT_CASE(ttm_bo_reserve_deadlock),

@@ -49,6 +49,12 @@
 #include <kcl/kcl_dma-resv.h>
 #include <kcl/kcl_dma-resv.h>
 #include <kcl/kcl_dma-resv.h>
+#include <kcl/kcl_dma-resv.h>
+#include <kcl/kcl_dma-resv.h>
+#include <kcl/kcl_dma-resv.h>
+#include <kcl/kcl_dma-resv.h>
+#include <kcl/kcl_dma-resv.h>
+#include <kcl/kcl_dma-resv.h>
 extern struct ww_class reservation_ww_class;
 
 struct dma_resv_list;

@@ -15,8 +15,8 @@ $(TTM_NAME)-y := ttm_tt.o ttm_bo.o ttm_bo_util.o ttm_bo_vm.o ttm_module.o \
 	ttm_device.o ttm_sys_manager.o ttm_backup.o
 $(TTM_NAME)-$(CONFIG_AGP) += ttm_agp_backend.o
 
-obj-$(CONFIG_DRM_TTM_AMDKCL_AMDKCL_AMDKCL_AMDKCL) += $(TTM_NAME).o
-obj-$(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL) += tests/
+obj-$(CONFIG_DRM_TTM_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL) += $(TTM_NAME).o
+obj-$(CONFIG_DRM_TTM_KUNIT_TEST_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL_AMDKCL) += tests/
 
 TTM_FULL_PATH := $(src)
 include $(TTM_FULL_PATH)/backport/Makefile

@@ -2,6 +2,12 @@
 #ifdef HAVE_DMA_RESV_FENCES
 #ifdef HAVE_DMA_RESV_FENCES
 #ifdef HAVE_DMA_RESV_FENCES
+#ifdef HAVE_DMA_RESV_FENCES
+#ifdef HAVE_DMA_RESV_FENCES
+#ifdef HAVE_DMA_RESV_FENCES
+#ifdef HAVE_DMA_RESV_FENCES
+#ifdef HAVE_DMA_RESV_FENCES
+#ifdef HAVE_DMA_RESV_FENCES
 // SPDX-License-Identifier: MIT
 /*
  * Copyright (C) 2012-2014 Canonical Ltd (Maarten Lankhorst)
@@ -780,6 +786,12 @@ void dma_resv_describe(struct dma_resv *obj, struct seq_file *seq)
 EXPORT_SYMBOL_GPL(dma_resv_describe);
 
 #if IS_ENABLED(CONFIG_LOCKDEP)
+#endif
+#endif
+#endif
+#endif
+#endif
+#endif
 #endif
 #endif
 #endif
