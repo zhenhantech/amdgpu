@@ -912,6 +912,22 @@ MODULE_PARM_DESC(poc_interleave_2m, "SPX+NPS2: interleave unplaced VRAM BOs over
 module_param_named_unsafe(poc_interleave_2m, amdgpu_poc_interleave_2m, int, 0644);
 
 /**
+ * DOC: poc_tcc_set_hash (int)
+ * Debug control of TCC_CTRL2.Enable_TCC_64K_2M_1G_1T_hash on GC 9.4.3/9.4.4/
+ * 9.5.0, written on every XCC before the CP starts. With the hash on (hardware
+ * default), L2 set index bit 2 equals the NPS1 home-IOD bit, so data homed on
+ * one IOD only reaches half of the L2 sets. 0 makes the set index linear
+ * (set[2] = PA[13]) so single-IOD data can use the whole L2.
+ * The DF shadow tag keeps its own hash, so with 0 no mapping may make a VRAM
+ * line coherent (shadow-tagged): every RW PTE is downgraded to NC and every
+ * CC PTE to UC. Load-time only.
+ * -1 = leave the hardware value (default), 0 = hash off, 1 = hash on.
+ */
+int amdgpu_poc_tcc_set_hash = -1;
+MODULE_PARM_DESC(poc_tcc_set_hash, "TCC L2 set-index 64K/2M/1G/1T hash (-1 = hardware value (default), 0 = off, forces RW->NC and CC->UC, 1 = on)");
+module_param_named_unsafe(poc_tcc_set_hash, amdgpu_poc_tcc_set_hash, int, 0444);
+
+/**
  * DOC: pcie_p2p (bool)
  * Enable PCIe P2P (requires large-BAR). Default value: true (on)
  */

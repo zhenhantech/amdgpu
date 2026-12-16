@@ -28,4 +28,8 @@ extern const struct amdgpu_ip_block_version gfx_v9_4_3_ip_block;
 
 extern struct amdgpu_xcp_ip_funcs gfx_v9_4_3_xcp_funcs;
 
+#if defined(CONFIG_DEBUG_FS)
+void gfx_v9_4_3_poc_debugfs_init(struct amdgpu_device *adev);
+#endif
+
 #endif /* __GFX_V9_4_3_H__ */

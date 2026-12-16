@@ -1044,6 +1044,33 @@ static void gmc_v9_0_get_vm_pde(struct amdgpu_device *adev, int level,
 
 extern int amdgpu_poc_fine_mtype;
 extern int amdgpu_poc_domain_mtype;
+extern int amdgpu_poc_tcc_set_hash;
+
+static bool gmc_v9_0_poc_tcc_linear(struct amdgpu_device *adev)
+{
+	return amdgpu_poc_tcc_set_hash == 0 &&
+	       amdgpu_ip_version(adev, GC_HWIP, 0) >= IP_VERSION(9, 4, 3) &&
+	       amdgpu_ip_version(adev, GC_HWIP, 0) <= IP_VERSION(9, 5, 0);
+}
+
+/*
+ * With the TCC set hash off, TCC and the DF shadow tag disagree on the set of
+ * a line, so invalidation probes would miss. Keep every line out of the
+ * shadow tag: only RW and CC lines are tracked.
+ */
+static void gmc_v9_0_poc_tcc_linear_fixup(struct amdgpu_device *adev,
+					  uint64_t *flags)
+{
+	uint64_t mtype = *flags & AMDGPU_PTE_MTYPE_VG10_MASK;
+
+	if (!gmc_v9_0_poc_tcc_linear(adev))
+		return;
+
+	if (mtype == AMDGPU_PTE_MTYPE_VG10(0ULL, MTYPE_RW))
+		*flags = AMDGPU_PTE_MTYPE_VG10(*flags, MTYPE_NC);
+	else if (mtype == AMDGPU_PTE_MTYPE_VG10(0ULL, MTYPE_CC))
+		*flags = AMDGPU_PTE_MTYPE_VG10(*flags, MTYPE_UC);
+}
 
 static void gmc_v9_0_get_coherence_flags(struct amdgpu_device *adev,
 					 struct amdgpu_vm *vm,
@@ -1247,6 +1274,8 @@ static void gmc_v9_0_get_vm_pte(struct amdgpu_device *adev,
 
 	if ((*flags & AMDGPU_PTE_VALID) && bo)
 		gmc_v9_0_get_coherence_flags(adev, vm, bo, vm_flags, flags);
+
+	gmc_v9_0_poc_tcc_linear_fixup(adev, flags);
 }
 
 static void gmc_v9_0_override_vm_pte_flags(struct amdgpu_device *adev,
@@ -1254,6 +1283,9 @@ static void gmc_v9_0_override_vm_pte_flags(struct amdgpu_device *adev,
 					   uint64_t addr, uint64_t *flags)
 {
 	int local_node, nid;
+
+	if (gmc_v9_0_poc_tcc_linear(adev))
+		return;
 
 	/* MTYPE_NC is the same default and can be overridden.
 	 * MTYPE_UC will be present if the memory is extended-coherent

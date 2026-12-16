@@ -41,6 +41,7 @@
 #include "amdgpu_reset.h"
 #include "amdgpu_psp_ta.h"
 #include "amdgpu_userq.h"
+#include "gfx_v9_4_3.h"
 
 #if defined(CONFIG_DEBUG_FS)
 
@@ -2212,6 +2213,10 @@ int amdgpu_debugfs_init(struct amdgpu_device *adev)
 	amdgpu_securedisplay_debugfs_init(adev);
 	amdgpu_fw_attestation_debugfs_init(adev);
 	amdgpu_psp_debugfs_init(adev);
+
+	if (amdgpu_ip_version(adev, GC_HWIP, 0) >= IP_VERSION(9, 4, 3) &&
+	    amdgpu_ip_version(adev, GC_HWIP, 0) <= IP_VERSION(9, 5, 0))
+		gfx_v9_4_3_poc_debugfs_init(adev);
 
 	debugfs_create_file("amdgpu_evict_vram", 0400, root, adev,
 			    &amdgpu_evict_vram_fops);

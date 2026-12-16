@@ -21,6 +21,8 @@
  *
  */
 #include <linux/firmware.h>
+#include <linux/debugfs.h>
+#include <linux/seq_file.h>
 
 #include "amdgpu.h"
 #include "amdgpu_gfx.h"
@@ -2462,6 +2464,64 @@ err_compute:
 	return r;
 }
 
+extern int amdgpu_poc_tcc_set_hash;
+
+/* Must run before the CP starts: lines cached under the old set mapping would
+ * be stranded in the wrong set. Always written, because a driver reload does
+ * not reset TCC_CTRL2 and a stale 0 with RW/CC PTEs breaks the DF shadow tag.
+ */
+static void gfx_v9_4_3_poc_tcc_set_hash(struct amdgpu_device *adev)
+{
+	int hash = amdgpu_poc_tcc_set_hash == 0 ? 0 : 1;
+	u32 old, tmp;
+	int i;
+
+	for (i = 0; i < NUM_XCC(adev->gfx.xcc_mask); i++) {
+		old = RREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2);
+		tmp = REG_SET_FIELD(old, TCC_CTRL2,
+				    Enable_TCC_64K_2M_1G_1T_hash, hash);
+		if (tmp == old && amdgpu_poc_tcc_set_hash < 0)
+			continue;
+		WREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2, tmp);
+		tmp = RREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2);
+		dev_info(adev->dev,
+			 "poc_tcc_set_hash=%d: xcc %d TCC_CTRL2 0x%08x -> 0x%08x%s\n",
+			 hash, i, old, tmp,
+			 REG_GET_FIELD(tmp, TCC_CTRL2,
+				       Enable_TCC_64K_2M_1G_1T_hash) == hash ?
+			 "" : " (write ignored)");
+	}
+}
+
+#if defined(CONFIG_DEBUG_FS)
+static int gfx_v9_4_3_poc_tcc_ctrl2_show(struct seq_file *m, void *unused)
+{
+	struct amdgpu_device *adev = m->private;
+	u32 v;
+	int i;
+
+	for (i = 0; i < NUM_XCC(adev->gfx.xcc_mask); i++) {
+		v = RREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2);
+		seq_printf(m, "xcc %d TCC_CTRL2 0x%08x hash_64k_2m_1g_1t %u TCP_ADDR_CONFIG 0x%08x\n",
+			   i, v,
+			   (u32)REG_GET_FIELD(v, TCC_CTRL2,
+					      Enable_TCC_64K_2M_1G_1T_hash),
+			   RREG32_SOC15(GC, GET_INST(GC, i),
+					regTCP_ADDR_CONFIG));
+	}
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(gfx_v9_4_3_poc_tcc_ctrl2);
+
+void gfx_v9_4_3_poc_debugfs_init(struct amdgpu_device *adev)
+{
+	struct dentry *root = adev_to_drm(adev)->primary->debugfs_root;
+
+	debugfs_create_file("amdgpu_poc_tcc_ctrl2", 0444, root, adev,
+			    &gfx_v9_4_3_poc_tcc_ctrl2_fops);
+}
+#endif
+
 static int gfx_v9_4_3_hw_init(struct amdgpu_ip_block *ip_block)
 {
 	int r;
@@ -2474,6 +2534,8 @@ static int gfx_v9_4_3_hw_init(struct amdgpu_ip_block *ip_block)
 		gfx_v9_4_3_init_golden_registers(adev);
 
 	gfx_v9_4_3_constants_init(adev);
+
+	gfx_v9_4_3_poc_tcc_set_hash(adev);
 
 	r = adev->gfx.rlc.funcs->resume(adev);
 	if (r)
