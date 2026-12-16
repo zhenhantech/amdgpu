@@ -921,11 +921,42 @@ module_param_named_unsafe(poc_interleave_2m, amdgpu_poc_interleave_2m, int, 0644
  * The DF shadow tag keeps its own hash, so with 0 no mapping may make a VRAM
  * line coherent (shadow-tagged): every RW PTE is downgraded to NC and every
  * CC PTE to UC. Load-time only.
- * -1 = leave the hardware value (default), 0 = hash off, 1 = hash on.
+ * A driver reload does not reset TCC_CTRL2, so every device not selected for
+ * hash off gets the bit written back to 1, and hw_fini restores 1 on unload;
+ * L2 is written back and invalidated around each change.
+ * -1 = hash on (default), 0 = hash off, 1 = hash on.
  */
 int amdgpu_poc_tcc_set_hash = -1;
-MODULE_PARM_DESC(poc_tcc_set_hash, "TCC L2 set-index 64K/2M/1G/1T hash (-1 = hardware value (default), 0 = off, forces RW->NC and CC->UC, 1 = on)");
+MODULE_PARM_DESC(poc_tcc_set_hash, "TCC L2 set-index 64K/2M/1G/1T hash (-1/1 = on (default), 0 = off, forces RW->NC and CC->UC)");
 module_param_named_unsafe(poc_tcc_set_hash, amdgpu_poc_tcc_set_hash, int, 0444);
+
+/**
+ * DOC: poc_tcc_set_hash_pci (charp)
+ * Comma-separated PCI names (e.g. "0000:f4:00.0") that poc_tcc_set_hash=0
+ * applies to; empty (default) = every device.
+ */
+char *amdgpu_poc_tcc_set_hash_pci;
+MODULE_PARM_DESC(poc_tcc_set_hash_pci, "PCI names (comma-separated) for poc_tcc_set_hash=0 (default: all devices)");
+module_param_named_unsafe(poc_tcc_set_hash_pci, amdgpu_poc_tcc_set_hash_pci, charp, 0444);
+
+bool amdgpu_poc_tcc_linear(struct amdgpu_device *adev)
+{
+	const char *list = amdgpu_poc_tcc_set_hash_pci;
+	const char *name = pci_name(adev->pdev);
+	size_t n = strlen(name);
+	const char *p;
+
+	if (amdgpu_poc_tcc_set_hash != 0 || amdgpu_sriov_vf(adev) ||
+	    amdgpu_ip_version(adev, GC_HWIP, 0) < IP_VERSION(9, 4, 3) ||
+	    amdgpu_ip_version(adev, GC_HWIP, 0) > IP_VERSION(9, 5, 0))
+		return false;
+	if (!list || !*list)
+		return true;
+	for (p = list; (p = strstr(p, name)); p += n)
+		if ((p == list || p[-1] == ',') && (p[n] == '\0' || p[n] == ','))
+			return true;
+	return false;
+}
 
 /**
  * DOC: pcie_p2p (bool)

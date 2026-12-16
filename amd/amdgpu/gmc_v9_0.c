@@ -1044,13 +1044,11 @@ static void gmc_v9_0_get_vm_pde(struct amdgpu_device *adev, int level,
 
 extern int amdgpu_poc_fine_mtype;
 extern int amdgpu_poc_domain_mtype;
-extern int amdgpu_poc_tcc_set_hash;
+bool amdgpu_poc_tcc_linear(struct amdgpu_device *adev);
 
 static bool gmc_v9_0_poc_tcc_linear(struct amdgpu_device *adev)
 {
-	return amdgpu_poc_tcc_set_hash == 0 &&
-	       amdgpu_ip_version(adev, GC_HWIP, 0) >= IP_VERSION(9, 4, 3) &&
-	       amdgpu_ip_version(adev, GC_HWIP, 0) <= IP_VERSION(9, 5, 0);
+	return amdgpu_poc_tcc_linear(adev);
 }
 
 /*

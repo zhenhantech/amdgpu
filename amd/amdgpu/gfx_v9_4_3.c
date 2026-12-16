@@ -2464,33 +2464,100 @@ err_compute:
 	return r;
 }
 
-extern int amdgpu_poc_tcc_set_hash;
+bool amdgpu_poc_tcc_linear(struct amdgpu_device *adev);
+static void gfx_v9_4_3_emit_mem_sync(struct amdgpu_ring *ring);
 
-/* Must run before the CP starts: lines cached under the old set mapping would
- * be stranded in the wrong set. Always written, because a driver reload does
- * not reset TCC_CTRL2 and a stale 0 with RW/CC PTEs breaks the DF shadow tag.
- */
-static void gfx_v9_4_3_poc_tcc_set_hash(struct amdgpu_device *adev)
+/* Write back and invalidate the L2 of one XCC through its KIQ. */
+static int gfx_v9_4_3_poc_l2_flush(struct amdgpu_device *adev, int xcc_id)
 {
-	int hash = amdgpu_poc_tcc_set_hash == 0 ? 0 : 1;
-	u32 old, tmp;
-	int i;
+	struct amdgpu_kiq *kiq = &adev->gfx.kiq[xcc_id];
+	struct amdgpu_ring *ring = &kiq->ring;
+	unsigned long flags;
+	uint32_t seq;
+	int r;
 
-	for (i = 0; i < NUM_XCC(adev->gfx.xcc_mask); i++) {
+	if (amdgpu_device_skip_hw_access(adev))
+		return -ENODEV;
+
+	spin_lock_irqsave(&kiq->ring_lock, flags);
+	r = amdgpu_ring_alloc(ring, 32);
+	if (!r) {
+		gfx_v9_4_3_emit_mem_sync(ring);
+		r = amdgpu_fence_emit_polling(ring, &seq, MAX_KIQ_REG_WAIT);
+		if (r)
+			amdgpu_ring_undo(ring);
+		else
+			amdgpu_ring_commit(ring);
+	}
+	spin_unlock_irqrestore(&kiq->ring_lock, flags);
+	if (r)
+		return r;
+
+	return amdgpu_fence_wait_polling(ring, seq, 100 * 1000) > 0 ?
+	       0 : -ETIMEDOUT;
+}
+
+/*
+ * L2 must be empty while the set mapping changes: a clean line would be found
+ * in the wrong set and a dirty one could be written back under the new
+ * mapping. Needs a running KIQ and no queued work. A device that must end up
+ * with the hash on but does not gets -EIO, since its RW/CC PTEs would break
+ * the DF shadow tag.
+ */
+static int gfx_v9_4_3_poc_tcc_set_hash(struct amdgpu_device *adev,
+				       u32 inst_mask, u32 hash)
+{
+	bool failed = false;
+	u32 old, tmp;
+	int i, r;
+
+	if (amdgpu_sriov_vf(adev))
+		return 0;
+
+	for_each_inst(i, inst_mask) {
 		old = RREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2);
 		tmp = REG_SET_FIELD(old, TCC_CTRL2,
 				    Enable_TCC_64K_2M_1G_1T_hash, hash);
-		if (tmp == old && amdgpu_poc_tcc_set_hash < 0)
+		if (tmp == old)
 			continue;
+
+		r = gfx_v9_4_3_poc_l2_flush(adev, i);
+		if (r) {
+			dev_err(adev->dev,
+				"poc_tcc_set_hash: xcc %d L2 flush failed (%d), TCC_CTRL2 left at 0x%08x\n",
+				i, r, old);
+			failed = true;
+			continue;
+		}
 		WREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2, tmp);
+		r = gfx_v9_4_3_poc_l2_flush(adev, i);
 		tmp = RREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2);
+		if (r || REG_GET_FIELD(tmp, TCC_CTRL2,
+				       Enable_TCC_64K_2M_1G_1T_hash) != hash)
+			failed = true;
 		dev_info(adev->dev,
-			 "poc_tcc_set_hash=%d: xcc %d TCC_CTRL2 0x%08x -> 0x%08x%s\n",
-			 hash, i, old, tmp,
-			 REG_GET_FIELD(tmp, TCC_CTRL2,
-				       Enable_TCC_64K_2M_1G_1T_hash) == hash ?
-			 "" : " (write ignored)");
+			 "poc_tcc_set_hash: xcc %d TCC_CTRL2 0x%08x -> 0x%08x%s\n",
+			 i, old, tmp, failed ? " (failed)" : "");
 	}
+
+	if (failed && hash) {
+		dev_err(adev->dev,
+			"poc_tcc_set_hash: TCC set hash could not be restored; reset the GPU before using RW/CC mappings\n");
+		return -EIO;
+	}
+	return 0;
+}
+
+static int gfx_v9_4_3_poc_tcc_apply(struct amdgpu_device *adev, u32 inst_mask)
+{
+	bool linear = amdgpu_poc_tcc_linear(adev);
+
+	if (linear && (adev->gmc.num_mem_partitions != 1 || !adev->xcp_mgr ||
+		       adev->xcp_mgr->mode != AMDGPU_SPX_PARTITION_MODE))
+		dev_warn_once(adev->dev,
+			      "poc_tcc_set_hash=0 targets SPX+NPS1; current mode gains nothing\n");
+
+	return gfx_v9_4_3_poc_tcc_set_hash(adev, inst_mask, linear ? 0 : 1);
 }
 
 #if defined(CONFIG_DEBUG_FS)
@@ -2500,6 +2567,8 @@ static int gfx_v9_4_3_poc_tcc_ctrl2_show(struct seq_file *m, void *unused)
 	u32 v;
 	int i;
 
+	seq_printf(m, "target hash_64k_2m_1g_1t %d\n",
+		   amdgpu_poc_tcc_linear(adev) ? 0 : 1);
 	for (i = 0; i < NUM_XCC(adev->gfx.xcc_mask); i++) {
 		v = RREG32_SOC15(GC, GET_INST(GC, i), regTCC_CTRL2);
 		seq_printf(m, "xcc %d TCC_CTRL2 0x%08x hash_64k_2m_1g_1t %u TCP_ADDR_CONFIG 0x%08x\n",
@@ -2535,13 +2604,16 @@ static int gfx_v9_4_3_hw_init(struct amdgpu_ip_block *ip_block)
 
 	gfx_v9_4_3_constants_init(adev);
 
-	gfx_v9_4_3_poc_tcc_set_hash(adev);
-
 	r = adev->gfx.rlc.funcs->resume(adev);
 	if (r)
 		return r;
 
 	r = gfx_v9_4_3_cp_resume(adev);
+	if (r)
+		return r;
+
+	r = gfx_v9_4_3_poc_tcc_apply(adev,
+				     GENMASK(NUM_XCC(adev->gfx.xcc_mask) - 1, 0));
 	if (r)
 		return r;
 
@@ -2642,6 +2714,12 @@ static int gfx_v9_4_3_hw_fini(struct amdgpu_ip_block *ip_block)
 
 	if (adev->psp.ptl.hw_supported && !amdgpu_in_reset(adev))
 		gfx_v9_4_3_perf_monitor_ptl_init(adev, false);
+
+	/* Leave the reset value for whatever driver runs next. */
+	if (!amdgpu_in_reset(adev))
+		gfx_v9_4_3_poc_tcc_set_hash(adev,
+					    GENMASK(NUM_XCC(adev->gfx.xcc_mask) - 1, 0),
+					    1);
 
 	amdgpu_irq_put(adev, &adev->gfx.bad_op_irq, 0);
 	amdgpu_irq_put(adev, &adev->gfx.priv_inst_irq, 0);
@@ -5424,7 +5502,7 @@ static int gfx_v9_4_3_xcp_resume(void *handle, uint32_t inst_mask)
 			return r;
 	}
 
-	return 0;
+	return gfx_v9_4_3_poc_tcc_apply(adev, inst_mask);
 }
 
 static int gfx_v9_4_3_xcp_suspend(void *handle, uint32_t inst_mask)
