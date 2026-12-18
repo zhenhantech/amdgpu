@@ -1044,7 +1044,13 @@ static void gmc_v9_0_get_vm_pde(struct amdgpu_device *adev, int level,
 
 extern int amdgpu_poc_fine_mtype;
 extern int amdgpu_poc_domain_mtype;
+extern int amdgpu_poc_tcc_linear_nosnoop;
 bool amdgpu_poc_tcc_linear(struct amdgpu_device *adev);
+
+#define POC_NOSNOOP_DOMAIN	1
+#define POC_NOSNOOP_FORCED	2
+#define POC_NOSNOOP_OTHER	4
+#define POC_NOSNOOP_HASH_ON	8
 
 static bool gmc_v9_0_poc_tcc_linear(struct amdgpu_device *adev)
 {
@@ -1054,14 +1060,42 @@ static bool gmc_v9_0_poc_tcc_linear(struct amdgpu_device *adev)
 /*
  * With the TCC set hash off, TCC and the DF shadow tag disagree on the set of
  * a line, so invalidation probes would miss. Keep every line out of the
- * shadow tag: only RW and CC lines are tracked.
+ * shadow tag: only RW and CC lines with the snoop bit are tracked, so either
+ * drop the snoop bit (poc_tcc_linear_nosnoop) or downgrade the MTYPE.
  */
 static void gmc_v9_0_poc_tcc_linear_fixup(struct amdgpu_device *adev,
+					  struct amdgpu_bo *bo,
+					  uint32_t vm_flags,
 					  uint64_t *flags)
 {
 	uint64_t mtype = *flags & AMDGPU_PTE_MTYPE_VG10_MASK;
+	bool linear = gmc_v9_0_poc_tcc_linear(adev);
+	unsigned int sel = READ_ONCE(amdgpu_poc_tcc_linear_nosnoop);
+	unsigned int cls;
 
-	if (!gmc_v9_0_poc_tcc_linear(adev))
+	if (!linear && !(sel & POC_NOSNOOP_HASH_ON))
+		return;
+
+	if (mtype != AMDGPU_PTE_MTYPE_VG10(0ULL, MTYPE_RW) &&
+	    mtype != AMDGPU_PTE_MTYPE_VG10(0ULL, MTYPE_CC))
+		return;
+
+	if (vm_flags & AMDGPU_VM_POC_MTYPE_FORCE)
+		cls = POC_NOSNOOP_FORCED;
+	else if (bo && bo->mem_id >= 0)
+		cls = POC_NOSNOOP_DOMAIN;
+	else
+		cls = POC_NOSNOOP_OTHER;
+
+	if ((sel & cls) && !(*flags & AMDGPU_PTE_SYSTEM)) {
+		drm_info_once(adev_to_drm(adev),
+			      "poc_tcc_linear_nosnoop=%u keeps RW/CC without snoop\n",
+			      sel);
+		*flags &= ~AMDGPU_PTE_SNOOPED;
+		return;
+	}
+
+	if (!linear)
 		return;
 
 	if (mtype == AMDGPU_PTE_MTYPE_VG10(0ULL, MTYPE_RW))
@@ -1273,7 +1307,7 @@ static void gmc_v9_0_get_vm_pte(struct amdgpu_device *adev,
 	if ((*flags & AMDGPU_PTE_VALID) && bo)
 		gmc_v9_0_get_coherence_flags(adev, vm, bo, vm_flags, flags);
 
-	gmc_v9_0_poc_tcc_linear_fixup(adev, flags);
+	gmc_v9_0_poc_tcc_linear_fixup(adev, bo, vm_flags, flags);
 }
 
 static void gmc_v9_0_override_vm_pte_flags(struct amdgpu_device *adev,

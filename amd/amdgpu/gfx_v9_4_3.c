@@ -2582,12 +2582,43 @@ static int gfx_v9_4_3_poc_tcc_ctrl2_show(struct seq_file *m, void *unused)
 }
 DEFINE_SHOW_ATTRIBUTE(gfx_v9_4_3_poc_tcc_ctrl2);
 
+/*
+ * Lines mapped without snoop (poc_tcc_linear_nosnoop) are never probed, so
+ * after such data is written every XCC's L2 must be written back and
+ * invalidated before kernels read it. Any write triggers the flush.
+ */
+static ssize_t gfx_v9_4_3_poc_l2_flush_write(struct file *f,
+					     const char __user *buf,
+					     size_t size, loff_t *pos)
+{
+	struct amdgpu_device *adev = file_inode(f)->i_private;
+	int i, r;
+
+	for (i = 0; i < NUM_XCC(adev->gfx.xcc_mask); i++) {
+		r = gfx_v9_4_3_poc_l2_flush(adev, i);
+		if (r) {
+			dev_err(adev->dev, "poc_l2_flush: xcc %d failed (%d)\n",
+				i, r);
+			return r;
+		}
+	}
+	return size;
+}
+
+static const struct file_operations gfx_v9_4_3_poc_l2_flush_fops = {
+	.owner = THIS_MODULE,
+	.write = gfx_v9_4_3_poc_l2_flush_write,
+	.llseek = default_llseek,
+};
+
 void gfx_v9_4_3_poc_debugfs_init(struct amdgpu_device *adev)
 {
 	struct dentry *root = adev_to_drm(adev)->primary->debugfs_root;
 
 	debugfs_create_file("amdgpu_poc_tcc_ctrl2", 0444, root, adev,
 			    &gfx_v9_4_3_poc_tcc_ctrl2_fops);
+	debugfs_create_file("amdgpu_poc_l2_flush", 0200, root, adev,
+			    &gfx_v9_4_3_poc_l2_flush_fops);
 }
 #endif
 

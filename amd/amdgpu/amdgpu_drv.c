@@ -920,7 +920,7 @@ module_param_named_unsafe(poc_interleave_2m, amdgpu_poc_interleave_2m, int, 0644
  * (set[2] = PA[13]) so single-IOD data can use the whole L2.
  * The DF shadow tag keeps its own hash, so with 0 no mapping may make a VRAM
  * line coherent (shadow-tagged): every RW PTE is downgraded to NC and every
- * CC PTE to UC. Load-time only.
+ * CC PTE to UC, except where poc_tcc_linear_nosnoop applies. Load-time only.
  * A driver reload does not reset TCC_CTRL2, so every device not selected for
  * hash off gets the bit written back to 1, and hw_fini restores 1 on unload;
  * L2 is written back and invalidated around each change.
@@ -938,6 +938,25 @@ module_param_named_unsafe(poc_tcc_set_hash, amdgpu_poc_tcc_set_hash, int, 0444);
 char *amdgpu_poc_tcc_set_hash_pci;
 MODULE_PARM_DESC(poc_tcc_set_hash_pci, "PCI names (comma-separated) for poc_tcc_set_hash=0 (default: all devices)");
 module_param_named_unsafe(poc_tcc_set_hash_pci, amdgpu_poc_tcc_set_hash_pci, charp, 0444);
+
+/**
+ * DOC: poc_tcc_linear_nosnoop (int)
+ * On a device running with poc_tcc_set_hash=0, RW/CC mappings of the classes
+ * selected here keep their MTYPE instead of being downgraded, and lose
+ * AMDGPU_PTE_SNOOPED so their lines stay out of the DF shadow tag. Those lines
+ * get no invalidation probes: the data must not be written while any XCC may
+ * cache it, and L2 must be flushed (debugfs amdgpu_poc_l2_flush) after it has
+ * been written. Bitmask, latched when a mapping is created:
+ * 1 = explicit-partition VRAM BOs (mem_id >= 0),
+ * 2 = mappings with a forced MTYPE (poc_import_mtype imports, GEM_VA MTYPE),
+ * 4 = every other local VRAM mapping, including SVM (coherence tests only),
+ * 8 = also apply the selection with the hash on (tests whether dropping the
+ *     snoop bit keeps lines out of the shadow tag).
+ * 0 = none (default).
+ */
+int amdgpu_poc_tcc_linear_nosnoop;
+MODULE_PARM_DESC(poc_tcc_linear_nosnoop, "poc_tcc_set_hash=0: keep RW/CC without snoop for (1 = domain BOs, 2 = forced-MTYPE mappings, 4 = other VRAM, 8 = also with hash on; bitmask, 0 = none (default))");
+module_param_named_unsafe(poc_tcc_linear_nosnoop, amdgpu_poc_tcc_linear_nosnoop, int, 0644);
 
 bool amdgpu_poc_tcc_linear(struct amdgpu_device *adev)
 {
